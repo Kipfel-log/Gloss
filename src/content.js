@@ -65,8 +65,14 @@
   text-align: left; animation: g-in .14s ease-out;
 }
 .g-pop.wide { width: 440px; }
-.g-pop.above { transform: translateY(-100%); animation: none; }
-@keyframes g-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.g-pop.above { transform: translateY(-100%); }
+/* 用独立的 translate 属性做位移，不跟 .above 的 transform 冲突，向上弹出的小窗也有动画 */
+@keyframes g-in { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
+/* 退出：淡出并轻微下沉、略微缩小，比进入稍快 */
+.g-pop.closing { animation: g-out .12s ease-in forwards; pointer-events: none; }
+.g-pop.above.closing { transform-origin: bottom center; }
+@keyframes g-out { from { opacity: 1; translate: 0 0; scale: 1; } to { opacity: 0; translate: 0 4px; scale: .98; } }
+@media (prefers-reduced-motion: reduce) { .g-pop, .g-pop.closing { animation: none; } }
 
 .g-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 6px; padding-right: 30px; position: relative; }
 .g-head {
@@ -407,7 +413,17 @@ ${THINK_TPL}
   }
 
   function closePopup() {
-    if (popEl) { popEl.remove(); popEl = null; }
+    if (popEl) {
+      // 先让出 popEl，新的小窗可以立刻打开；旧的播完退出动画再移除
+      const old = popEl;
+      popEl = null;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) old.remove();
+      else {
+        old.classList.add('closing');
+        old.addEventListener('animationend', () => old.remove(), { once: true });
+        setTimeout(() => old.remove(), 300); // 兜底：动画事件没触发也一定移除
+      }
+    }
     current = null;
     if (port) { try { port.disconnect(); } catch {} port = null; }
     if (sentPort) { try { sentPort.disconnect(); } catch {} sentPort = null; }
