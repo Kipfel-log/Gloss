@@ -760,11 +760,16 @@ ${THINK_TPL}
 
   document.addEventListener('mousemove', (e) => { mouseX = e.clientX; mouseY = e.clientY; }, { capture: true, passive: true });
   document.addEventListener('mousedown', () => { shiftClean = false; }, true);
+  // 切到别的窗口（截图工具的遮罩、Alt+Tab）时作废正在进行的这次 Shift
+  window.addEventListener('blur', () => { shiftClean = false; }, true);
+  document.addEventListener('visibilitychange', () => { shiftClean = false; });
 
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted) return;
     if (e.key === 'Shift') {
-      if (!e.repeat) { shiftAt = Date.now(); shiftClean = true; }
+      // 先按住了 Win / Ctrl / Alt 再按 Shift（Win+Shift+S 截图、Ctrl+Shift+某键、Alt+Shift 切输入法）不算单按。
+      // 截图这类快捷键的最后一个键常被系统直接吃掉，网页收不到，所以要看按下 Shift 时有没有别的修饰键
+      if (!e.repeat) { shiftAt = Date.now(); shiftClean = !(e.ctrlKey || e.altKey || e.metaKey); }
     } else {
       shiftClean = false; // Shift+其他键（打大写字母、快捷键）不算
     }
@@ -773,6 +778,8 @@ ${THINK_TPL}
   document.addEventListener('keyup', (e) => {
     if (!e.isTrusted || e.key !== 'Shift' || !shiftClean) return;
     shiftClean = false;
+    if (e.ctrlKey || e.altKey || e.metaKey) return; // 松开 Shift 时还按着别的修饰键
+    if (!document.hasFocus()) return;               // 焦点已经被截图工具等别的窗口拿走
     if (Date.now() - shiftAt > 500) return; // 按住太久不算“单按”
     if (!settings.enabled) return;
     const ae = document.activeElement;
